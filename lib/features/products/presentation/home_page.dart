@@ -29,9 +29,28 @@ class _HomePageState extends ConsumerState<HomePage> {
     'Senior',
   ];
 
+  final TextEditingController _searchController = TextEditingController();
+
   String _search = '';
   String _category = 'Todos';
   ProductSortOrder _sortOrder = ProductSortOrder.relevance;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _clearFilters() {
+    _searchController.clear();
+
+    setState(() {
+      _search = '';
+      _category = 'Todos';
+    });
+
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
 
   String get _sortLabel {
     switch (_sortOrder) {
@@ -51,9 +70,13 @@ class _HomePageState extends ConsumerState<HomePage> {
     final user = FirebaseAuth.instance.currentUser;
     final displayName = user?.displayName?.trim() ?? '';
 
-    final firstName = displayName.isEmpty
+    final rawFirstName = displayName.isEmpty
         ? 'Usuario'
         : displayName.split(RegExp(r'\s+')).first;
+
+    final firstName = rawFirstName.isEmpty
+        ? 'Usuario'
+        : '${rawFirstName[0].toUpperCase()}${rawFirstName.substring(1)}';
 
     final productsState = ref.watch(productsProvider);
     final repository = ref.read(productRepositoryProvider);
@@ -130,9 +153,12 @@ class _HomePageState extends ConsumerState<HomePage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 26),
               child: TextField(
+                controller: _searchController,
+                textInputAction: TextInputAction.search,
                 onChanged: (value) {
                   setState(() => _search = value);
                 },
+                onTapOutside: (_) => FocusScope.of(context).unfocus(),
                 decoration: InputDecoration(
                   hintText: 'Buscar alimento para mascotas...',
                   hintStyle: const TextStyle(fontSize: 13),
@@ -140,31 +166,50 @@ class _HomePageState extends ConsumerState<HomePage> {
                     Icons.search_rounded,
                     color: AppColors.primary,
                   ),
-                  suffixIcon: PopupMenuButton<ProductSortOrder>(
-                    tooltip: 'Ordenar productos',
-                    icon: const Icon(Icons.tune_rounded, size: 20),
-                    onSelected: (value) {
-                      setState(() => _sortOrder = value);
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: ProductSortOrder.relevance,
-                        child: Text('Relevancia'),
-                      ),
-                      PopupMenuItem(
-                        value: ProductSortOrder.lowestPrice,
-                        child: Text('Menor precio'),
-                      ),
-                      PopupMenuItem(
-                        value: ProductSortOrder.highestPrice,
-                        child: Text('Mayor precio'),
-                      ),
-                      PopupMenuItem(
-                        value: ProductSortOrder.name,
-                        child: Text('Nombre'),
+
+                  // LIMPIAR BÚSQUEDA Y ORDENAMIENTO
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_search.isNotEmpty)
+                        IconButton(
+                          tooltip: 'Limpiar búsqueda',
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _search = '');
+                          },
+                        ),
+
+                      PopupMenuButton<ProductSortOrder>(
+                        tooltip: 'Ordenar productos',
+                        icon: const Icon(Icons.tune_rounded, size: 20),
+                        initialValue: _sortOrder,
+                        onSelected: (value) {
+                          setState(() => _sortOrder = value);
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: ProductSortOrder.relevance,
+                            child: Text('Relevancia'),
+                          ),
+                          PopupMenuItem(
+                            value: ProductSortOrder.lowestPrice,
+                            child: Text('Menor precio'),
+                          ),
+                          PopupMenuItem(
+                            value: ProductSortOrder.highestPrice,
+                            child: Text('Mayor precio'),
+                          ),
+                          PopupMenuItem(
+                            value: ProductSortOrder.name,
+                            child: Text('Nombre'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
+
                   fillColor: const Color(0xFFF6F6F2),
                   filled: true,
                   border: OutlineInputBorder(
@@ -259,7 +304,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                           children: [
                             Expanded(
                               child: Text(
-                                'MOSTRANDO ${visibleProducts.length} RESULTADOS',
+                                'MOSTRANDO ${visibleProducts.length} ${visibleProducts.length == 1 ? 'RESULTADO' : 'RESULTADOS'}',
                                 style: const TextStyle(
                                   fontSize: 10,
                                   letterSpacing: 0.7,
@@ -267,18 +312,15 @@ class _HomePageState extends ConsumerState<HomePage> {
                                 ),
                               ),
                             ),
+
+                            // ETIQUETA DE ORDENAMIENTO
                             Text(
-                              _sortLabel,
+                              'Orden: $_sortLabel',
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: AppColors.primary,
                                 fontWeight: FontWeight.w600,
                               ),
-                            ),
-                            const Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              size: 16,
-                              color: AppColors.primary,
                             ),
                           ],
                         ),
@@ -299,10 +341,13 @@ class _HomePageState extends ConsumerState<HomePage> {
                                     : 'Prueba buscando por otro nombre o categoría.',
                                 buttonText: products.isEmpty
                                     ? 'Agregar producto'
-                                    : null,
+                                    : 'Limpiar filtros',
+                                buttonIcon: products.isEmpty
+                                    ? Icons.add_rounded
+                                    : Icons.filter_alt_off_rounded,
                                 onPressed: products.isEmpty
                                     ? () => context.push('/product/add')
-                                    : null,
+                                    : _clearFilters,
                               )
                             : LayoutBuilder(
                                 builder: (context, constraints) {
@@ -359,7 +404,6 @@ class _HomePageState extends ConsumerState<HomePage> {
 }
 
 // AVATAR DEL USUARIO
-
 class _ProfileAvatar extends StatelessWidget {
   const _ProfileAvatar({required this.photoUrl});
 
@@ -396,6 +440,7 @@ class _ProfileAvatar extends StatelessWidget {
                     : const Icon(Icons.person_rounded),
               ),
             ),
+
             Positioned(
               right: 0,
               bottom: 1,
@@ -448,6 +493,7 @@ class _ProductCard extends StatelessWidget {
                       child: _ProductImage(product: product),
                     ),
                   ),
+
                   Positioned(
                     top: 8,
                     left: 8,
@@ -491,6 +537,7 @@ class _ProductCard extends StatelessWidget {
                         ),
                       ),
                     ),
+
                     Row(
                       children: [
                         Expanded(
@@ -505,10 +552,14 @@ class _ProductCard extends StatelessWidget {
                             ),
                           ),
                         ),
+
                         IconButton.filledTonal(
                           onPressed: openProduct,
                           tooltip: 'Ver producto',
-                          icon: const Icon(Icons.add_rounded, size: 19),
+                          icon: const Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 19,
+                          ),
                           style: IconButton.styleFrom(
                             backgroundColor: const Color(0xFFA8EBCB),
                             foregroundColor: AppColors.primary,
@@ -574,6 +625,7 @@ class _CatalogMessage extends StatelessWidget {
     required this.title,
     required this.description,
     this.buttonText,
+    this.buttonIcon = Icons.add_rounded,
     this.onPressed,
   });
 
@@ -581,6 +633,7 @@ class _CatalogMessage extends StatelessWidget {
   final String title;
   final String description;
   final String? buttonText;
+  final IconData buttonIcon;
   final VoidCallback? onPressed;
 
   @override
@@ -596,13 +649,17 @@ class _CatalogMessage extends StatelessWidget {
               backgroundColor: AppColors.beige,
               child: Icon(icon, size: 38, color: AppColors.primary),
             ),
+
             const SizedBox(height: 18),
+
             Text(
               title,
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
+
             const SizedBox(height: 8),
+
             Text(
               description,
               textAlign: TextAlign.center,
@@ -611,11 +668,12 @@ class _CatalogMessage extends StatelessWidget {
                 color: AppColors.textSecondary,
               ),
             ),
+
             if (buttonText != null && onPressed != null) ...[
               const SizedBox(height: 18),
               FilledButton.icon(
                 onPressed: onPressed,
-                icon: const Icon(Icons.add),
+                icon: Icon(buttonIcon),
                 label: Text(buttonText!),
               ),
             ],

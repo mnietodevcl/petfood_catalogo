@@ -1,3 +1,4 @@
+
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
@@ -6,7 +7,12 @@ import '../../../core/database/app_database.dart';
 // ORDENAMIENTO DEL CATÁLOGO
 // ============================================================
 
-enum ProductSortOrder { relevance, lowestPrice, highestPrice, name }
+enum ProductSortOrder {
+  relevance,
+  lowestPrice,
+  highestPrice,
+  name,
+}
 
 // ============================================================
 // IMÁGENES NUTRICIONALES
@@ -14,12 +20,12 @@ enum ProductSortOrder { relevance, lowestPrice, highestPrice, name }
 
 class NutritionImageInput {
   const NutritionImageInput.fromGallery(String path)
-    : imagePath = path,
-      imageUrl = null;
+      : imagePath = path,
+        imageUrl = null;
 
   const NutritionImageInput.fromUrl(String url)
-    : imagePath = null,
-      imageUrl = url;
+      : imagePath = null,
+        imageUrl = url;
 
   final String? imagePath;
   final String? imageUrl;
@@ -61,7 +67,9 @@ class ProductRepository {
   Stream<List<Product>> watchAllProducts() {
     return (_database.select(
       _database.products,
-    )..orderBy([(product) => OrderingTerm.desc(product.createdAt)])).watch();
+    )..orderBy([
+      (product) => OrderingTerm.desc(product.createdAt),
+    ])).watch();
   }
 
   Future<List<Product>> getAllProducts() {
@@ -92,6 +100,7 @@ class ProductRepository {
     return _database.transaction(() async {
       final productId = await _database.createProduct(product);
 
+      // Guardar imágenes nutricionales
       for (var i = 0; i < images.length; i++) {
         final image = images[i];
 
@@ -107,6 +116,7 @@ class ProductRepository {
             );
       }
 
+      // Guardar valores nutricionales
       for (var i = 0; i < nutrients.length; i++) {
         final nutrient = nutrients[i];
 
@@ -120,7 +130,8 @@ class ProductRepository {
                 nutrientName: nutrient.nutrientName.trim(),
                 amount: nutrient.amount,
                 unit: nutrient.unit.trim(),
-                referenceBasis: Value(nutrient.referenceBasis.trim()),
+                referenceBasis:
+                    Value(nutrient.referenceBasis.trim()),
                 qualifier: Value(nutrient.qualifier),
                 sortOrder: Value(i),
               ),
@@ -135,10 +146,18 @@ class ProductRepository {
   // CONSULTAR FOTOGRAFÍAS NUTRICIONALES
   // ==========================================================
 
-  Future<List<ProductNutritionImage>> getNutritionImages(int productId) {
-    return (_database.select(_database.productNutritionImages)
-          ..where((image) => image.productId.equals(productId))
-          ..orderBy([(image) => OrderingTerm.asc(image.sortOrder)]))
+  Future<List<ProductNutritionImage>> getNutritionImages(
+    int productId,
+  ) {
+    return (_database.select(
+      _database.productNutritionImages,
+    )
+          ..where(
+            (image) => image.productId.equals(productId),
+          )
+          ..orderBy([
+            (image) => OrderingTerm.asc(image.sortOrder),
+          ]))
         .get();
   }
 
@@ -146,10 +165,18 @@ class ProductRepository {
   // CONSULTAR VALORES NUTRICIONALES
   // ==========================================================
 
-  Future<List<ProductNutritionValue>> getNutritionValues(int productId) {
-    return (_database.select(_database.productNutritionValues)
-          ..where((value) => value.productId.equals(productId))
-          ..orderBy([(value) => OrderingTerm.asc(value.sortOrder)]))
+  Future<List<ProductNutritionValue>> getNutritionValues(
+    int productId,
+  ) {
+    return (_database.select(
+      _database.productNutritionValues,
+    )
+          ..where(
+            (value) => value.productId.equals(productId),
+          )
+          ..orderBy([
+            (value) => OrderingTerm.asc(value.sortOrder),
+          ]))
         .get();
   }
 
@@ -157,7 +184,10 @@ class ProductRepository {
   // EDITAR PRODUCTO SIMPLE
   // ==========================================================
 
-  Future<bool> updateProduct(int id, ProductsCompanion changes) {
+  Future<bool> updateProduct(
+    int id,
+    ProductsCompanion changes,
+  ) {
     return _database.updateProduct(id, changes);
   }
 
@@ -171,36 +201,47 @@ class ProductRepository {
     required List<NutritionImageInput> images,
     required List<NutritionValueInput> nutrients,
   }) async {
-    // Validar antes de modificar cualquier registro.
+    // Validar nutrientes antes de modificar registros.
     for (final nutrient in nutrients) {
       _validateNutrient(nutrient);
     }
 
+    // Validar imágenes nutricionales.
     for (final image in images) {
       final hasPath =
-          image.imagePath != null && image.imagePath!.trim().isNotEmpty;
+          image.imagePath != null &&
+          image.imagePath!.trim().isNotEmpty;
 
       final hasUrl =
-          image.imageUrl != null && image.imageUrl!.trim().isNotEmpty;
+          image.imageUrl != null &&
+          image.imageUrl!.trim().isNotEmpty;
 
       if (hasPath == hasUrl) {
-        throw ArgumentError('Cada imagen debe tener una ruta o una URL.');
+        throw ArgumentError(
+          'Cada imagen debe tener una ruta o una URL.',
+        );
       }
     }
 
     return _database.transaction(() async {
       // 1. Verificar que exista el producto.
-      final existing = await _database.getProductById(productId);
+      final existing =
+          await _database.getProductById(productId);
 
       if (existing == null) {
         return false;
       }
 
       // 2. Actualizar datos principales.
-      final updated = await _database.updateProduct(productId, changes);
+      final updated = await _database.updateProduct(
+        productId,
+        changes,
+      );
 
       if (!updated) {
-        throw StateError('No se pudo actualizar el producto.');
+        throw StateError(
+          'No se pudo actualizar el producto.',
+        );
       }
 
       // 3. Reemplazar referencias nutricionales.
@@ -208,7 +249,10 @@ class ProductRepository {
       // registros que se desean conservar.
       await (_database.delete(
         _database.productNutritionImages,
-      )..where((image) => image.productId.equals(productId))).go();
+      )..where(
+          (image) => image.productId.equals(productId),
+        ))
+          .go();
 
       for (var i = 0; i < images.length; i++) {
         final image = images[i];
@@ -228,7 +272,10 @@ class ProductRepository {
       // 4. Reemplazar valores nutricionales.
       await (_database.delete(
         _database.productNutritionValues,
-      )..where((value) => value.productId.equals(productId))).go();
+      )..where(
+          (value) => value.productId.equals(productId),
+        ))
+          .go();
 
       for (var i = 0; i < nutrients.length; i++) {
         final nutrient = nutrients[i];
@@ -241,7 +288,8 @@ class ProductRepository {
                 nutrientName: nutrient.nutrientName.trim(),
                 amount: nutrient.amount,
                 unit: nutrient.unit.trim(),
-                referenceBasis: Value(nutrient.referenceBasis.trim()),
+                referenceBasis:
+                    Value(nutrient.referenceBasis.trim()),
                 qualifier: Value(nutrient.qualifier),
                 sortOrder: Value(i),
               ),
@@ -262,7 +310,9 @@ class ProductRepository {
         nutrient.referenceBasis.trim().isEmpty ||
         !nutrient.amount.isFinite ||
         nutrient.amount < 0) {
-      throw ArgumentError('Datos nutricionales inválidos.');
+      throw ArgumentError(
+        'Datos nutricionales inválidos.',
+      );
     }
   }
 
@@ -284,31 +334,100 @@ class ProductRepository {
     String category = 'Todos',
     ProductSortOrder sortOrder = ProductSortOrder.relevance,
   }) {
+    // Normalizar términos de búsqueda y categoría.
     final query = search.trim().toLowerCase();
 
-    final result = items.where((product) {
-      final matchesName = product.name.toLowerCase().contains(query);
+    final selectedCategory =
+        category.trim().toLowerCase();
 
+    // Filtrar sin modificar la lista original.
+    final result = items.where((product) {
+      // Buscar productos por nombre.
+      final matchesName =
+          product.name.toLowerCase().contains(query);
+
+      // Filtrar por categoría.
       final matchesCategory =
-          category == 'Todos' ||
-          product.category.toLowerCase() == category.toLowerCase();
+          selectedCategory.isEmpty ||
+          selectedCategory == 'todos' ||
+          product.category.trim().toLowerCase() ==
+              selectedCategory;
 
       return matchesName && matchesCategory;
     }).toList();
 
+    // Aplicar ordenamiento seleccionado.
     switch (sortOrder) {
+      // ------------------------------------------------------
+      // RELEVANCIA
+      // ------------------------------------------------------
       case ProductSortOrder.relevance:
-        break;
+        // Si no hay búsqueda, conservar el orden original.
+        if (query.isEmpty) break;
 
+        // Guardar posiciones originales para mantener
+        // un orden estable cuando haya igual relevancia.
+        final originalPosition = <int, int>{
+          for (var index = 0; index < result.length; index++)
+            result[index].id: index,
+        };
+
+        // Determinar la relevancia de un producto.
+        int rank(Product product) {
+          final name =
+              product.name.trim().toLowerCase();
+
+          // Coincidencia exacta.
+          if (name == query) {
+            return 0;
+          }
+
+          // El nombre comienza con la búsqueda.
+          if (name.startsWith(query)) {
+            return 1;
+          }
+
+          // El nombre contiene la búsqueda.
+          return 2;
+        }
+
+        result.sort((a, b) {
+          final byRelevance =
+              rank(a).compareTo(rank(b));
+
+          if (byRelevance != 0) {
+            return byRelevance;
+          }
+
+          // Mantener orden original en empates.
+          return originalPosition[a.id]!
+              .compareTo(originalPosition[b.id]!);
+        });
+
+      // ------------------------------------------------------
+      // MENOR PRECIO
+      // ------------------------------------------------------
       case ProductSortOrder.lowestPrice:
-        result.sort((a, b) => a.price.compareTo(b.price));
+        result.sort(
+          (a, b) => a.price.compareTo(b.price),
+        );
 
+      // ------------------------------------------------------
+      // MAYOR PRECIO
+      // ------------------------------------------------------
       case ProductSortOrder.highestPrice:
-        result.sort((a, b) => b.price.compareTo(a.price));
+        result.sort(
+          (a, b) => b.price.compareTo(a.price),
+        );
 
+      // ------------------------------------------------------
+      // NOMBRE ALFABÉTICO
+      // ------------------------------------------------------
       case ProductSortOrder.name:
         result.sort(
-          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          (a, b) => a.name
+              .toLowerCase()
+              .compareTo(b.name.toLowerCase()),
         );
     }
 
