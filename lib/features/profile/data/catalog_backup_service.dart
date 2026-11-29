@@ -698,7 +698,7 @@ class CatalogBackupService {
   }
 
   // ==========================================================
-  // LEER CSV INTERNO DEL ZIP
+  // LEER Y VALIDAR CSV INTERNO DEL ZIP
   // ==========================================================
 
   List<List<String>> _readCsv(
@@ -712,14 +712,62 @@ class CatalogBackupService {
       throw FormatException('Falta $name.');
     }
 
+    // Encabezados oficiales del formato de respaldo v1.
+    const expectedHeaders = <String, List<String>>{
+      'productos.csv': [
+        'id',
+        'nombre',
+        'categoria',
+        'descripcion',
+        'precio_clp',
+        'presentacion',
+        'foto_principal',
+        'fecha_creacion',
+        'fecha_edicion',
+      ],
+      'nutrientes.csv': [
+        'producto_id',
+        'nutriente',
+        'cantidad',
+        'unidad',
+        'referencia',
+        'calificador',
+        'orden',
+      ],
+      'fotos_nutricionales.csv': ['producto_id', 'imagen', 'orden'],
+    };
+
+    final expected = expectedHeaders[name];
+
+    // Rechazar nombres de archivos no reconocidos
+    // o configuraciones inconsistentes.
+    if (expected == null || expected.length != width) {
+      throw FormatException('Formato CSV interno no reconocido: $name.');
+    }
+
     final decoded = _decodeCsv(utf8.decode(file.readBytes()!));
 
+    // Comprobar que exista el encabezado y que
+    // tenga la cantidad correcta de columnas.
     if (decoded.isEmpty || decoded.first.length != width) {
       throw FormatException('Encabezados inválidos en $name.');
     }
 
+    // Verificar nombre y orden de cada columna.
+    for (var i = 0; i < expected.length; i++) {
+      if (decoded.first[i].toString() != expected[i]) {
+        throw FormatException(
+          'Encabezados inválidos en $name. '
+          'Se esperaba "${expected[i]}" '
+          'en la columna ${i + 1}.',
+        );
+      }
+    }
+
     final rows = <List<String>>[];
 
+    // Validar que todas las filas tengan
+    // la cantidad correcta de columnas.
     for (final row in decoded.skip(1)) {
       if (row.length != width) {
         throw FormatException('Fila inválida en $name.');

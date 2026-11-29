@@ -9,6 +9,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 
 import 'package:petfood_catalogo/core/database/app_database.dart';
 import 'package:petfood_catalogo/features/profile/data/catalog_backup_service.dart';
+import 'package:archive/archive.dart';
 
 /// Proveedor de rutas temporales para las pruebas.
 /// Evita utilizar los directorios reales de la aplicación.
@@ -345,5 +346,370 @@ void main() {
     expect(products, hasLength(1));
 
     expect(products.single.name, 'Producto protegido');
+  });
+
+  // ==========================================================
+  // PRUEBA 3: EXPORTACIÓN E IMPORTACIÓN CSV
+  // ==========================================================
+
+  test('CSV importa productos nuevos y evita duplicados', () async {
+    // Crear producto en la base de origen.
+    await sourceDatabase.createProduct(
+      ProductsCompanion.insert(
+        name: 'Alimento CSV de prueba',
+        category: 'Gatos',
+        description: 'Alimento seco para gatos',
+        price: 18990,
+        presentation: const Value('3 kg'),
+        productImageUrl: const Value('https://example.com/alimento.jpg'),
+      ),
+    );
+
+    // Exportar CSV utilizando el servicio real.
+    final exporter = CatalogBackupService(sourceDatabase);
+    final csvFile = await exporter.exportProductsCsv();
+
+    final csvBytes = await csvFile.readAsBytes();
+
+    expect(csvBytes, isNotEmpty);
+
+    // Importar en la base temporal de destino.
+    final importer = CatalogBackupService(targetDatabase);
+
+    final result = await importer.importProductsCsv(csvBytes);
+
+    expect(result.added, 1);
+    expect(result.skipped, 0);
+
+    // Comprobar los datos restaurados.
+    final products = await targetDatabase.getAllProducts();
+
+    expect(products, hasLength(1));
+
+    final product = products.single;
+
+    expect(product.name, 'Alimento CSV de prueba');
+    expect(product.category, 'Gatos');
+    expect(product.description, 'Alimento seco para gatos');
+    expect(product.price, 18990);
+    expect(product.presentation, '3 kg');
+    expect(product.productImageUrl, 'https://example.com/alimento.jpg');
+
+    // Volver a importar el mismo CSV.
+    final duplicateResult = await importer.importProductsCsv(csvBytes);
+
+    expect(duplicateResult.added, 0);
+    expect(duplicateResult.skipped, 1);
+
+    // El catálogo debe mantener un solo producto.
+    expect(await targetDatabase.getAllProducts(), hasLength(1));
+  });
+
+  // ==========================================================
+  // PRUEBA 4: CSV CON ENCABEZADOS INCORRECTOS
+  // ==========================================================
+
+  test('CSV rechaza encabezados incorrectos sin modificar SQLite', () async {
+    await targetDatabase.createProduct(
+      ProductsCompanion.insert(
+        name: 'Producto protegido',
+        category: 'Perros',
+        description: 'Debe conservarse',
+        price: 12990,
+      ),
+    );
+
+    // Este archivo no contiene las columnas esperadas.
+    const invalidCsv =
+        'nombre;categoria;precio_clp\n'
+        'Producto inválido;Perros;9990\n';
+
+    final importer = CatalogBackupService(targetDatabase);
+
+    await expectLater(
+      importer.importProductsCsv(utf8.encode(invalidCsv)),
+      throwsA(isA<FormatException>()),
+    );
+
+    // Verificar que el producto original siga intacto.
+    final products = await targetDatabase.getAllProducts();
+
+    expect(products, hasLength(1));
+    expect(products.single.name, 'Producto protegido');
+    expect(products.single.price, 12990);
+  });
+
+  // ==========================================================
+  // PRUEBA 5: CSV CON PRECIO INVÁLIDO
+  // ==========================================================
+
+  test('CSV rechaza precios inválidos sin importar parcialmente', () async {
+    await targetDatabase.createProduct(
+      ProductsCompanion.insert(
+        name: 'Producto existente',
+        category: 'Gatos',
+        description: 'Debe permanecer intacto',
+        price: 15990,
+      ),
+    );
+
+    // Primera fila válida, segunda fila inválida.
+    const invalidCsv =
+        'nombre;categoria;descripcion;precio_clp;presentacion;foto_url\n'
+        'Producto válido;Perros;Alimento seco;10990;2 kg;\n'
+        'Producto incorrecto;Gatos;Alimento húmedo;precio-invalido;1 kg;\n';
+
+    final importer = CatalogBackupService(targetDatabase);
+
+    await expectLater(
+      importer.importProductsCsv(utf8.encode(invalidCsv)),
+      throwsA(isA<FormatException>()),
+    );
+
+    // Ninguno de los productos nuevos debe importarse.
+    final products = await targetDatabase.getAllProducts();
+
+    expect(products, hasLength(1));
+    expect(products.single.name, 'Producto existente');
+    expect(products.single.price, 15990);
+  });
+
+  test('ZIP rechaza encabezados internos incorrectos', () async {
+    // Conservar un producto existente.
+    await targetDatabase.createProduct(
+      ProductsCompanion.insert(
+        name: 'Producto protegido',
+        category: 'Perros',
+        description: 'No debe modificarse',
+        price: 12990,
+      ),
+    );
+
+    // ZIP con metadatos válidos, pero encabezado incorrecto.
+    final archive = Archive()
+      ..addFile(
+        ArchiveFile.string(
+          'metadata.json',
+          '{"app":"petfood_catalogo",'
+              '"format_version":1,"product_count":0}',
+        ),
+      )
+      ..addFile(
+        ArchiveFile.string(
+          'productos.csv',
+          'codigo;nombre;categoria;descripcion;precio_clp;'
+              'presentacion;foto_principal;fecha_creacion;fecha_edicion\n',
+        ),
+      )
+      ..addFile(
+        ArchiveFile.string(
+          'nutrientes.csv',
+          'producto_id;nutriente;cantidad;unidad;'
+              'referencia;calificador;orden\n',
+        ),
+      )
+      ..addFile(
+        ArchiveFile.string(
+          'fotos_nutricionales.csv',
+          'producto_id;imagen;orden\n',
+        ),
+      );
+
+    final zipBytes = ZipEncoder().encodeBytes(archive);
+
+    final importer = CatalogBackupService(targetDatabase);
+
+    // Debe rechazar el encabezado "codigo" en vez de "id".
+    await expectLater(
+      importer.importArchive(zipBytes),
+      throwsA(isA<FormatException>()),
+    );
+
+    final products = await targetDatabase.getAllProducts();
+
+    expect(products, hasLength(1));
+    expect(products.single.name, 'Producto protegido');
+  });
+
+  test('ZIP rechaza imágenes inexistentes sin modificar SQLite', () async {
+    // Producto existente que debemos conservar.
+    await targetDatabase.createProduct(
+      ProductsCompanion.insert(
+        name: 'Producto protegido',
+        category: 'Perros',
+        description: 'No debe modificarse',
+        price: 12990,
+      ),
+    );
+
+    // Respaldo con referencia a una imagen inexistente.
+    final archive = Archive()
+      ..addFile(
+        ArchiveFile.string(
+          'metadata.json',
+          '{"app":"petfood_catalogo",'
+              '"format_version":1,"product_count":1}',
+        ),
+      )
+      ..addFile(
+        ArchiveFile.string(
+          'productos.csv',
+          'id;nombre;categoria;descripcion;precio_clp;'
+              'presentacion;foto_principal;fecha_creacion;fecha_edicion\n'
+              '1;Producto importado;Gatos;Alimento seco;15990;'
+              '2 kg;imagenes/principal_1.png;'
+              '2026-11-29T12:00:00;2026-11-29T12:00:00\n',
+        ),
+      )
+      ..addFile(
+        ArchiveFile.string(
+          'nutrientes.csv',
+          'producto_id;nutriente;cantidad;unidad;'
+              'referencia;calificador;orden\n',
+        ),
+      )
+      ..addFile(
+        ArchiveFile.string(
+          'fotos_nutricionales.csv',
+          'producto_id;imagen;orden\n',
+        ),
+      );
+
+    // El archivo imagenes/principal_1.png
+    // NO está incluido intencionalmente.
+
+    final zipBytes = ZipEncoder().encodeBytes(archive);
+
+    final importer = CatalogBackupService(targetDatabase);
+
+    await expectLater(
+      importer.importArchive(zipBytes),
+      throwsA(isA<FormatException>()),
+    );
+
+    // Verificar que no se importó ningún producto.
+    final products = await targetDatabase.getAllProducts();
+
+    expect(products, hasLength(1));
+    expect(products.single.name, 'Producto protegido');
+    expect(products.single.price, 12990);
+
+    // Tampoco deben aparecer nutrientes ni fotografías.
+    expect(
+      await targetDatabase.select(targetDatabase.productNutritionValues).get(),
+      isEmpty,
+    );
+
+    expect(
+      await targetDatabase.select(targetDatabase.productNutritionImages).get(),
+      isEmpty,
+    );
+  });
+
+  test('ZIP revierte SQLite y limpia imágenes si falla un nutriente', () async {
+    // 1. Preparar una fotografía local.
+    final imageRoot = Directory(
+      p.join(testDirectory.path, 'support', 'product_images'),
+    );
+
+    final image = File(p.join(imageRoot.path, 'rollback_origen.png'));
+
+    final imageBytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1Pe'
+      'AAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC',
+    );
+
+    await image.writeAsBytes(imageBytes);
+
+    // 2. Crear un producto válido en la base de origen.
+    final originalId = await sourceDatabase.createProduct(
+      ProductsCompanion.insert(
+        name: 'Producto prueba rollback',
+        category: 'Perros',
+        description: 'Verificar integridad de restauración',
+        price: 19990,
+        presentation: const Value('2 kg'),
+        productImagePath: Value(image.path),
+      ),
+    );
+
+    // 3. Agregar un nutriente válido.
+    await sourceDatabase
+        .into(sourceDatabase.productNutritionValues)
+        .insert(
+          ProductNutritionValuesCompanion.insert(
+            productId: originalId,
+            nutrientName: 'Proteínas',
+            amount: 25,
+            unit: '%',
+            referenceBasis: const Value('Por 100 g'),
+          ),
+        );
+
+    // 4. Generar un ZIP válido desde el servicio real.
+    final zipFile = await CatalogBackupService(sourceDatabase).exportArchive();
+
+    final zipBytes = await zipFile.readAsBytes();
+
+    // 5. Crear un producto que debe conservarse.
+    await targetDatabase.createProduct(
+      ProductsCompanion.insert(
+        name: 'Producto protegido',
+        category: 'Gatos',
+        description: 'Debe permanecer intacto',
+        price: 12990,
+      ),
+    );
+
+    // 6. Simular un fallo durante la inserción de nutrientes.
+    // Este trigger existe solamente en SQLite temporal.
+    await targetDatabase.customStatement('''
+      CREATE TRIGGER bloquear_nutriente_test
+      BEFORE INSERT ON product_nutrition_values
+      BEGIN
+        SELECT RAISE(ABORT, 'fallo_intencional_test');
+      END;
+    ''');
+
+    // Registrar los archivos existentes antes de importar.
+    final filesBefore = (await imageRoot.list().toList())
+        .map((entry) => entry.path)
+        .toSet();
+
+    // 7. Intentar importar el ZIP.
+    final importer = CatalogBackupService(targetDatabase);
+
+    await expectLater(
+      importer.importArchive(zipBytes),
+      throwsA(isA<Exception>()),
+    );
+
+    // 8. Comprobar que SQLite revirtió la operación.
+    final products = await targetDatabase.getAllProducts();
+
+    expect(products, hasLength(1));
+    expect(products.single.name, 'Producto protegido');
+    expect(products.single.price, 12990);
+
+    expect(
+      await targetDatabase.select(targetDatabase.productNutritionValues).get(),
+      isEmpty,
+    );
+
+    expect(
+      await targetDatabase.select(targetDatabase.productNutritionImages).get(),
+      isEmpty,
+    );
+
+    // 9. Comprobar que no quedaron imágenes importadas.
+    final filesAfter = (await imageRoot.list().toList())
+        .map((entry) => entry.path)
+        .toSet();
+
+    expect(filesAfter, filesBefore);
+
+    // La imagen original de prueba debe seguir existiendo.
+    expect(await image.exists(), isTrue);
+    expect(await image.readAsBytes(), imageBytes);
   });
 }
