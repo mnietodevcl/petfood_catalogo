@@ -29,9 +29,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Sesión iniciada correctamente'),
-        ),
+        const SnackBar(content: Text('Sesión iniciada correctamente')),
       );
     } on GoogleSignInException catch (error) {
       if (!mounted) return;
@@ -42,8 +40,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              error.description ??
-                  'No se pudo iniciar sesión con Google.',
+              error.description ?? 'No se pudo iniciar sesión con Google.',
             ),
           ),
         );
@@ -52,21 +49,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error.message ?? 'No se pudo iniciar sesión.',
-          ),
-        ),
+        SnackBar(content: Text(error.message ?? 'No se pudo iniciar sesión.')),
       );
     } catch (_) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Ocurrió un error al iniciar sesión.',
-          ),
-        ),
+        const SnackBar(content: Text('Ocurrió un error al iniciar sesión.')),
       );
     } finally {
       if (mounted) {
@@ -87,15 +76,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         child: LayoutBuilder(
           builder: (context, _) {
             return SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: 18,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: 420,
-                  ),
+                  constraints: const BoxConstraints(maxWidth: 420),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -109,9 +93,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           decoration: BoxDecoration(
                             color: AppColors.surface,
                             borderRadius: BorderRadius.circular(30),
-                            border: Border.all(
-                              color: const Color(0xFFF0F0EB),
-                            ),
+                            border: Border.all(color: const Color(0xFFF0F0EB)),
                             boxShadow: const [
                               BoxShadow(
                                 color: Color(0x0D000000),
@@ -134,8 +116,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               const SizedBox(width: 8),
                               Text(
                                 'PetFood Catálogo',
-                                style:
-                                    theme.textTheme.titleMedium?.copyWith(
+                                style: theme.textTheme.titleMedium?.copyWith(
                                   color: AppColors.primary,
                                   fontWeight: FontWeight.w700,
                                   fontSize: 15,
@@ -163,9 +144,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
                       // Descripción
                       Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Text(
                           'Consulta y administra productos de alimento para '
                           'perros y gatos de manera rápida y sencilla.',
@@ -204,9 +183,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                       end: Alignment.bottomCenter,
                                       colors: [
                                         Colors.transparent,
-                                        Colors.black.withValues(
-                                          alpha: 0.10,
-                                        ),
+                                        Colors.black.withValues(alpha: 0.10),
                                       ],
                                     ),
                                   ),
@@ -228,8 +205,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                       color: AppColors.surface.withValues(
                                         alpha: 0.92,
                                       ),
-                                      borderRadius:
-                                          BorderRadius.circular(24),
+                                      borderRadius: BorderRadius.circular(24),
                                     ),
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
@@ -244,13 +220,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                           child: Text(
                                             'Nutrición clínica y bienestar diario',
                                             textAlign: TextAlign.center,
-                                            style: theme
-                                                .textTheme.bodyMedium
+                                            style: theme.textTheme.bodyMedium
                                                 ?.copyWith(
-                                              color:
-                                                  AppColors.textSecondary,
-                                              fontSize: 13,
-                                            ),
+                                                  color:
+                                                      AppColors.textSecondary,
+                                                  fontSize: 13,
+                                                ),
                                           ),
                                         ),
                                       ],
@@ -269,8 +244,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       SizedBox(
                         height: 54,
                         child: OutlinedButton(
-                          onPressed:
-                              _isLoading ? null : _signInWithGoogle,
+                          onPressed: _isLoading ? null : _signInWithGoogle,
                           style: OutlinedButton.styleFrom(
                             backgroundColor: AppColors.surface,
                             foregroundColor: AppColors.textPrimary,
@@ -293,8 +267,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   ),
                                 )
                               : Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.center,
+                                  mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Image.asset(
                                       'assets/images/google_logo.png',
@@ -307,10 +280,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                       'Continuar con Google',
                                       style: theme.textTheme.titleMedium
                                           ?.copyWith(
-                                        color: AppColors.textPrimary,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 15,
-                                      ),
+                                            color: AppColors.textPrimary,
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 15,
+                                          ),
                                     ),
                                   ],
                                 ),
@@ -321,9 +294,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
                       // Información de seguridad
                       Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -340,8 +311,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               child: Text(
                                 'Acceso seguro con tu cuenta de Google.\n'
                                 'No compartimos tu información personal.',
-                                style:
-                                    theme.textTheme.bodyMedium?.copyWith(
+                                style: theme.textTheme.bodyMedium?.copyWith(
                                   color: AppColors.textPrimary,
                                   fontSize: 14,
                                   height: 1.25,
@@ -356,9 +326,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
                       // Sincronización
                       Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 28,
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 28),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -373,9 +341,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             const SizedBox(width: 7),
                             Expanded(
                               child: Text(
-                                'Catálogo sincronizado en tiempo real',
-                                style:
-                                    theme.textTheme.bodyMedium?.copyWith(
+                                'Tu catálogo se guarda de forma local en este dispositivo',
+                                style: theme.textTheme.bodyMedium?.copyWith(
                                   color: AppColors.textSecondary,
                                   fontSize: 14,
                                 ),

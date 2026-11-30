@@ -246,13 +246,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                     onSelected: (_) {
                       setState(() => _category = category);
                     },
-                    avatar: category == 'Todos'
-                        ? Icon(
-                            Icons.pets_rounded,
-                            size: 16,
-                            color: selected ? Colors.white : AppColors.primary,
-                          )
-                        : null,
                     selectedColor: AppColors.primary,
                     backgroundColor: Colors.white,
                     side: BorderSide.none,
