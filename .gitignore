@@ -46,3 +46,29 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# APK compilados para distribución
+/dist/
+
+# ============================================
+# FIREBASE - CONFIGURACIÓN LOCAL
+# ============================================
+/android/app/google-services.json
+/lib/firebase_options.dart
+
+# ============================================
+# FIRMA DE ANDROID - CLAVES PRIVADAS
+# ============================================
+**/key.properties
+**/*.p12
+**/*.jks
+**/*.keystore
+
+# ============================================
+# VARIABLES DE ENTORNO Y CREDENCIALES
+# ============================================
+.env
+.env.*
+!.env.example
+*service-account*.json
+*firebase-adminsdk*.json

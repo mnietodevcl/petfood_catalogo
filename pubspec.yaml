@@ -1,7 +1,7 @@
 name: petfood_catalogo
-description: "A new Flutter project."
+description: "Aplicación Android para gestionar un catálogo local de alimentos para mascotas, con información nutricional y respaldos CSV/ZIP."
 publish_to: 'none'
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
   sdk: ^3.13.4
